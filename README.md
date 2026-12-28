@@ -2,7 +2,8 @@
 
 
 > [!IMPORTANT]  
-> Simply run `./build.sh` to generate patched version of UbuntuSans. Currently macOS is assumed.
+> Simply run `./build.sh` to generate patched versions of UbuntuSans and Bricolage Grotesque. Currently macOS is assumed.
+> Run `./build.sh ubuntu` or `./build.sh bricolage` to build one of them. The fonts land in `fonts/output/`.
 > 
 > Forked from https://github.com/ToxicFrog/Ligaturizer
 
@@ -31,6 +32,8 @@ Use automatic mode to easily convert 1 or more font(s).
 1.  Run `make`.
 1.  Retrieve the ligaturized fonts from `fonts/output/`.
 1.  The output fonts will be renamed with the prefix "Liga".
+
+For a proportional font, add it to `proportional_fonts` instead, with a name for the output family. This sizes the ligatures to the `=` character and skips the ones that only fix monospace spacing, such as `www` and `...`. The full list is `SPACING_LIGATURES` in `ligaturize.py`.
 
 ### Manual ###
 

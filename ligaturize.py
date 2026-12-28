@@ -16,14 +16,26 @@ import sys
 from ligatures import ligatures
 from char_dict import char_dict
 
+# Fira Code draws these only to fix the spacing of a monospace font. In a
+# proportional font they look worse than the font's own characters.
+SPACING_LIGATURES = {
+    '&&', '**', '***', '++', '+++', '%%', '::', ':::', ';;', '..', '...',
+    '!!', '??', '//', '///', '/*', '*/', '?.', '.?', '!!.', '?:', 'www',
+}
+
 # Constants
 COPYRIGHT = '''
 Programming ligatures added by Ilya Skriblovsky from FiraCode
 FiraCode Copyright (c) 2015 by Nikita Prokopov'''
 
-def get_ligature_source(fontname):
+def get_ligature_source(fontname, proportional=False):
     # Become case-insensitive
     fontname = fontname.lower()
+    if proportional:
+        if fontname.endswith('-semibold'):
+            return 'fonts/fira/distr/otf/FiraCode-SemiBold.otf'
+        if fontname.endswith('-extralight'):
+            return 'fonts/fira/distr/otf/FiraCode-Light.otf'
     for weight in ['Bold', 'Retina', 'Medium', 'Regular', 'Light']:
         if fontname.endswith('-' + weight.lower()):
             # Exact match for one of the Fira Code weights
@@ -39,7 +51,8 @@ class LigatureCreator(object):
 
     def __init__(self, font, firacode,
                  scale_character_glyphs_threshold,
-                 copy_character_glyphs):
+                 copy_character_glyphs,
+                 proportional=False):
         self.font = font
         self.firacode = firacode
         self.scale_character_glyphs_threshold = scale_character_glyphs_threshold
@@ -48,7 +61,10 @@ class LigatureCreator(object):
 
         # Scale firacode to correct em height.
         self.firacode.em = self.font.em
-        self.emwidth = self.font[ord('m')].width
+        self.proportional = proportional
+        # Ligatures advance one cell per character. A proportional font has no
+        # cell width, so use the width of '=', which most ligatures contain.
+        self.emwidth = self.font[ord('=' if proportional else 'm')].width
 
     def copy_ligature_from_source(self, ligature_name):
         try:
@@ -131,6 +147,11 @@ class LigatureCreator(object):
             self.copy_character_glyphs(input_chars)
             return
 
+        if self.proportional:
+            text = ''.join(char_dict[char] for char in input_chars)
+            if text in SPACING_LIGATURES:
+                return
+
         if not self.copy_ligature_from_source(firacode_ligature_name):
             # Ligature not in source font.
             return
@@ -167,6 +188,8 @@ class LigatureCreator(object):
                 self.font.selection.none()
                 self.font.selection.select(cr_name(i))
                 self.font.paste()
+                if self.proportional:
+                    self.font[cr_name(i)].width = self.emwidth
 
                 self.font[char].addPosSub(lookup_sub_name(i), cr_name(i))
             else:
@@ -218,7 +241,10 @@ def replace_sfnt(font, key, value):
         for row in font.sfnt_names
     )
 
-def update_font_metadata(font, new_name):
+def get_sfnt(font, key):
+    return next((row[2] for row in font.sfnt_names if row[1] == key), None)
+
+def update_font_metadata(font, new_name, group_weights=False):
     # Figure out the input font's real name (i.e. without a hyphenated suffix)
     # and hyphenated suffix (if present)
     old_name = font.familyname
@@ -227,12 +253,19 @@ def update_font_metadata(font, new_name):
     except IndexError:
         suffix = None
 
+    # Weights such as Light carry the weight in 'Family' and the shared name in
+    # 'Preferred Family'. Keep that split so that apps list one family.
+    preferred_name = new_name
+    preferred_family = get_sfnt(font, 'Preferred Family')
+    if group_weights and preferred_family and old_name.startswith(preferred_family):
+        new_name += old_name[len(preferred_family):]
+
     # Replace the old name with the new name whether or not a suffix was present.
     # If a suffix was present, append it accordingly.
     font.familyname = new_name
     if suffix:
-        font.fullname = "%s %s" % (new_name, suffix)
-        font.fontname = "%s-%s" % (new_name.replace(' ', ''), suffix)
+        font.fullname = "%s %s" % (preferred_name, suffix)
+        font.fontname = "%s-%s" % (preferred_name.replace(' ', ''), suffix)
     else:
         font.fullname = new_name
         font.fontname = new_name.replace(' ', '')
@@ -242,7 +275,7 @@ def update_font_metadata(font, new_name):
 
     font.copyright = (font.copyright or '') + COPYRIGHT
     replace_sfnt(font, 'UniqueID', '%s; Ligaturized' % font.fullname)
-    replace_sfnt(font, 'Preferred Family', new_name)
+    replace_sfnt(font, 'Preferred Family', preferred_name)
     replace_sfnt(font, 'Compatible Full', new_name)
     replace_sfnt(font, 'Family', new_name)
     replace_sfnt(font, 'WWS Family', new_name)
@@ -252,7 +285,8 @@ def ligaturize_font(input_font_file, output_dir, ligature_font_file,
     font = fontforge.open(input_font_file)
 
     if not ligature_font_file:
-        ligature_font_file = get_ligature_source(font.fontname)
+        ligature_font_file = get_ligature_source(
+            font.fontname, kwargs.get('proportional', False))
 
     if output_name:
         name = output_name
@@ -261,7 +295,7 @@ def ligaturize_font(input_font_file, output_dir, ligature_font_file,
     if prefix:
         name = "%s %s" % (prefix, name)
 
-    update_font_metadata(font, name)
+    update_font_metadata(font, name, group_weights=bool(output_name))
 
     print('    ...using ligatures from %s' % ligature_font_file)
     firacode = fontforge.open(ligature_font_file)
@@ -321,6 +355,11 @@ def parse_args():
              " they are at least 10%% wider or narrower. A value of 0 will scale"
              " all copied character glyphs; a value of 2 effectively disables"
              " character glyph scaling.")
+    parser.add_argument("--proportional",
+        default=False, action='store_true',
+        help="Treat the input font as proportional: size the ligatures to the"
+             " '=' character, and skip the ligatures that only fix monospace"
+             " spacing.")
     parser.add_argument("--prefix",
         type=str, default="Liga",
         help="String to prefix the name of the generated font with.")

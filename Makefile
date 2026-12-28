@@ -1,5 +1,6 @@
 # To build with different settings (e.g. turn on character glyph copying),
 # edit build.py and then "make".
+# To build one font family, name it: "make FONT=bricolage".
 
 default: without-characters
 
@@ -15,12 +16,12 @@ pack:
 	zip -r -9 -j LigaturizedFontsWithCharacters.zip fonts/output-with-characters/
 
 without-characters:
-	fontforge -lang=py -script build.py 2>&1 \
+	fontforge -lang=py -script build.py --only=$(FONT) 2>&1 \
 	| grep -Fv 'This contextual rule applies no lookups.' \
 	| grep -Fv 'Bad device table'
 
 with-characters:
-	fontforge -lang=py -script build.py --copy-character-glyphs 2>&1 \
+	fontforge -lang=py -script build.py --copy-character-glyphs --only=$(FONT) 2>&1 \
 	| grep -Fv 'This contextual rule applies no lookups.' \
 	| grep -Fv 'Bad device table'
 

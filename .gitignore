@@ -257,3 +257,5 @@ GitHub.sublime-settings
 # joeriddles
 *.zip
 fonts/UbuntuSansMonoNerdFont
+fonts/BricolageGrotesque
+fonts/output

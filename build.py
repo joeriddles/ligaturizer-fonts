@@ -33,8 +33,17 @@ prefixed_fonts = [
   'fonts/UbuntuSansMonoNerdFont/*.ttf'
 ]
 
+#### Proportional fonts, with the family name of the ligaturized version. ####
+# SIL OFL fonts are fine here if they don't specify a Reserved Font Name.
+
+proportional_fonts = {
+  # SIL OFL, no Reserved Font Name
+  'fonts/BricolageGrotesque/*.ttf': 'Liga Bricolage Grotesque',
+}
+
 #### No user serviceable parts below this line. ####
 
+import os
 import sys
 from glob import glob
 
@@ -44,15 +53,33 @@ if '--copy-character-glyphs' in sys.argv:
   COPY_CHARACTER_GLYPHS=True
   OUTPUT_DIR='fonts/output-with-characters'
 
+# --only=TEXT builds just the patterns that contain TEXT, ignoring case.
+only = next((arg[len('--only='):] for arg in sys.argv if arg.startswith('--only=')), '')
 
-for pattern in prefixed_fonts:
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+def find_fonts(pattern):
+  if only.lower() not in pattern.lower():
+    return []
   files = glob(pattern)
   if not files:
     print("Error: pattern '%s' didn't match any files." % pattern)
     sys.exit(1)
-  for input_file in files:
+  return sorted(files)
+
+for pattern in prefixed_fonts:
+  for input_file in find_fonts(pattern):
     ligaturize_font(
       input_file, ligature_font_file=None, output_dir=OUTPUT_DIR,
       prefix=LIGATURIZED_FONT_NAME_PREFIX, output_name=None,
       copy_character_glyphs=COPY_CHARACTER_GLYPHS,
+      scale_character_glyphs_threshold=SCALE_CHARACTER_GLYPHS_THRESHOLD)
+
+for pattern, output_name in proportional_fonts.items():
+  for input_file in find_fonts(pattern):
+    # Copied character glyphs are fixed-width, so never copy them here.
+    ligaturize_font(
+      input_file, ligature_font_file=None, output_dir=OUTPUT_DIR,
+      prefix=None, output_name=output_name, proportional=True,
+      copy_character_glyphs=False,
       scale_character_glyphs_threshold=SCALE_CHARACTER_GLYPHS_THRESHOLD)
